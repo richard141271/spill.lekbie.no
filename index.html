@@ -10,7 +10,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans
 main{max-width:680px;margin:auto;padding:10px}
 canvas{width:100%;border-radius:14px;display:block;touch-action:none;margin:8px 0}
 button,select,input{font:inherit;padding:8px 11px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
-button.on{background:#f0a32f;color:#221500}
+button{font-weight:600;box-shadow:0 2px 0 var(--line)}button.on{background:#f0a32f;color:#221500}
 .row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}
 #panel{background:var(--card);border-radius:14px;padding:12px}
 label{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:5px 0}
@@ -28,14 +28,32 @@ let S=start();const load=()=>{try{const v=JSON.parse(localStorage.getItem(KEY));
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let me={x:320,y:380},goal,pal={x:270,y:380},sel=null,mode='gå',guest=0,drag,msg='';
 const keys={},seen=new Set();
+S.season??=3;S.points??=0;S.yard??=0;S.got??={};
+const SEASONS=['Vår','Sommer','Høst','Vinter'],YARDS=['Hjemmebigården','Skogsbigården'];
+const SKY=[['#9dcb6b','#86b556'],['#86bd4e','#6fa540'],['#b9a453','#a08a3f'],['#eef4f6','#c5d5dc']];
+let zoom=true,cam={x:320,y:240,z:1},drive=0;
+function award(h,done){const k=new Date().toDateString()+h.n+S.yard+done.replace(/\d+/g,'');if(S.got[k])return'';S.got[k]=1;S.points+=10;return' +10 poeng!'}
+function travel(){if(drive)return;drive=Date.now();sel=goal=null;setTimeout(()=>{
+ const next=S.other||{hives:[[200,220],[330,300],[470,200]].map(([x,y],i)=>({n:'SKOG-0'+(i+1),x,y,log:[]})),deco:[{x:90,y:120,k:'stort tre'},{x:560,y:130,k:'stort tre'},{x:540,y:390,k:'lite tre'}]};
+ S.other={hives:S.hives,deco:S.deco,origin:S.origin};S.hives=next.hives;S.deco=next.deco;S.origin=next.origin;S.yard=1-S.yard;
+ me={x:320,y:400};pal={x:270,y:400};seen.clear();msg='Fremme i '+YARDS[S.yard]+'.';save();tools();panel()},1800)}
+function car(){const t=(Date.now()-drive)/2600;if(t>=1){drive=0;return}
+ box(0,0,640,480,'#2c4a3b');box(0,250,640,90,'#555d60');for(let i=0;i<9;i++)box((i*90-t*1400%90),293,45,5,'#f4e3a1');
+ for(let i=0;i<8;i++){const x=((i*110-t*900)%880+880)%880-80;oval(x,215,24,42,'#1f6a45')}
+ const x=-90+t*820,y=285+Math.sin(t*60)*2;box(x,y-20,120,32,'#e0a02c');box(x+22,y-46,62,28,'#e0a02c');box(x+30,y-40,46,20,'#bfe3f2');
+ oval(x+52,y-28,8,9,'#e5b088');box(x+42,y-40,20,5,'#cdb27a');for(const w of [22,96]){oval(x+w,y+14,14,14,'#1d1d1d');oval(x+w,y+14,5,5,'#aaa')}
+ g.fillStyle='#fff';g.font='bold 26px system-ui';g.textAlign='center';g.fillText('På vei til neste bigård …',320,100)}
 const latest=(h,k)=>{for(let i=h.log.length-1;i>=0;i--)if(h.log[i][k]!=null&&h.log[i][k]!=='')return h.log[i][k]};
 const el=(tag,t,p=$('panel'))=>{const e=document.createElement(tag);if(t!=null)e.textContent=t;p.append(e);return e};
 const btn=(t,fn,p,on)=>{const b=el('button',t,p);b.onclick=fn;if(on)b.className='on';return b};
 function tools(){
  const T=$('tools');T.textContent='';
+ btn(zoom?'Se hele kartet':'Følg birøkteren',()=>{zoom=!zoom;tools()},T);
+ btn('Årstid: '+SEASONS[S.season],()=>{S.season=(S.season+1)%4;save();tools()},T);
+ if(!guest)btn('Kjør til '+YARDS[1-S.yard],travel,T);
  if(!guest)for(const m of ['gå','flytt kube','blomster','lite tre','stort tre','gjerde','fjern pynt'])btn(m,()=>{mode=m;tools()},T,mode===m);
  btn(guest===0?'Vis som gjest (liksomdata)':guest===1?'Gjest får se ekte data':'Tilbake til eier',()=>{guest=(guest+1)%3;mode='gå';sel=null;tools();panel()},T,guest>0);
- $('top').textContent=(guest?'Gjestevisning, '+(guest===1?'liksomdata':'ekte data'):'Min bigård')+'. Runden: '+seen.size+' av '+S.hives.length+' kuber besøkt';
+ $('top').textContent=(guest?'Gjestevisning, '+(guest===1?'liksomdata':'ekte data'):YARDS[S.yard])+'. '+S.points+' poeng, nivå '+(1+Math.floor(S.points/50))+'. Runden: '+seen.size+' av '+S.hives.length+' kuber besøkt';
 }
 function panel(){
  const P=$('panel');P.textContent='';
@@ -43,7 +61,7 @@ function panel(){
  const h=sel;
  if(!h){el('p','Gå bort til en kube eller trykk på den.');if(!guest){const r=el('div');r.className='row';
   btn('Ny kube her',()=>{S.hives.push({n:'KUBE-'+String(S.hives.length+1).padStart(3,'0'),x:me.x,y:me.y-50,log:[]});save();tools()},r);
-  btn('Nullstill prøven',()=>{S=start();seen.clear();save();tools();panel()},r)}return}
+  btn('Nullstill prøven',()=>{S=start();Object.assign(S,{season:3,points:0,yard:0,got:{}});seen.clear();save();tools();panel()},r)}return}
  el('strong',h.n);
  if(guest===1){el('p','Liksomdata: en trivelig kube med summende bier.');return}
  const d=(k,t)=>el('div',t+': '+(latest(h,k)??'vet ikke'));
@@ -60,7 +78,7 @@ function panel(){
  pick('done','Utført',['Gitt fôr','Behandlet varroa','Satt på skattekasse','Høstet honning','Ryddet flyveåpning']);
  field('note','Notat','text');
  const r=el('div');r.className='row';
- const add=(e,m)=>{h.log.push({t:Date.now(),...e});if(e.done==='Satt på skattekasse')h.sk=(h.sk||0)+1;if(e.done==='Høstet honning')h.sk=0;msg=m;save();panel()};
+ const add=(e,m)=>{h.log.push({t:Date.now(),...e});if(e.done==='Satt på skattekasse')h.sk=(h.sk||0)+1;if(e.done==='Høstet honning')h.sk=0;msg=m+(e.done||e.dronning||e.egg||e.rammer?award(h,e.done||'inspeksjon'):'');save();tools();panel()};
  btn('Lagre inspeksjon',()=>{const e={};for(const k in f)if(f[k].value!=='')e[k]=f[k].value;if(Object.keys(e).length)add(e,'Lagret og speilet i bigården.')},r,1);
  if(!h.tray)btn('Sett inn bunnbrett',()=>{h.tray=Date.now();add({done:'Satt inn bunnbrett'},'Brettet er inne.')},r);
  else{const n=el('input',null,r);n.type='number';n.min=0;n.placeholder='Antall midd';
@@ -89,23 +107,34 @@ function hive(h){const {x,y}=h,o=(h.sk||0)*18;
  if(sel===h){g.strokeStyle='#f0a32f';g.lineWidth=4;g.beginPath();g.ellipse(x,y+22,38,11,0,0,7);g.stroke()}
  g.fillStyle='#173025';g.fillText(h.n,x,y+40);
  if(h.tray&&guest!==1)g.fillText('Brett inne',x,y-33-o);
- const t=Date.now()/300;for(let i=0;i<3;i++)oval(x+Math.sin(t+i*2)*30,y-12+Math.cos(t*1.3+i)*14,2.5,2,'#3a2a05')}
+ const t=Date.now()/300;for(let i=0;i<(S.season>2?0:S.season==1?6:3);i++)oval(x+Math.sin(t+i*2)*30,y-12+Math.cos(t*1.3+i)*14,2.5,2,'#3a2a05')}
 function keeper(){const {x,y}=me,s=goal||Object.values(keys).some(v=>v)?Math.sin(Date.now()/90)*4:0;
  oval(x,y+22,14,5,'#0003');box(x-8,y+4,6,18+s/2,'#e8e2cd');box(x+2,y+4,6,18-s/2,'#e8e2cd');box(x-10,y-14,20,22,'#f3eedc');box(x-10,y+2,20,4,'#8a5a2b');
- oval(x,y-22,10,10,'#e5b088');oval(x,y-20,12,12,'#1f2f3a44');oval(x,y-31,17,5,'#cdb27a');box(x-8,y-39,16,9,'#dcc38c')}
+ oval(x,y-22,10,10,'#e5b088');oval(x-4,y-23,1.8,2.2,'#222');oval(x+4,y-23,1.8,2.2,'#222');oval(x-6,y-19,2.5,1.5,'#e8837a');oval(x+6,y-19,2.5,1.5,'#e8837a');
+ g.strokeStyle='#7a3b2c';g.lineWidth=1.5;g.beginPath();g.arc(x,y-20,4,.3,2.8);g.stroke();oval(x,y-20,12,12,'#1f2f3a22');
+ box(x+11,y-4,10,14,'#9aa5a9');box(x+13,y-9,6,6,'#69767b');box(x+21,y,6,8,'#8a5a2b');oval(x+11,y+2,4,4,'#c98a3d');
+ for(let i=0;i<4;i++){const t=(Date.now()/1100+i/4)%1;oval(x+17+t*16,y-10-t*30,2+t*7,2+t*7,'rgba(235,238,240,'+(.8-t*.8)+')')}oval(x,y-31,17,5,'#cdb27a');box(x-8,y-39,16,9,'#dcc38c')}
 function loop(){
  let dx=!!(keys.arrowright||keys.d)-!!(keys.arrowleft||keys.a),dy=!!(keys.arrowdown||keys.s)-!!(keys.arrowup||keys.w);
  if(dx||dy)goal=null;else if(goal){const X=goal.x-me.x,Y=goal.y-me.y,l=Math.hypot(X,Y);if(l<4)goal=null;else{dx=X/l;dy=Y/l}}
  me.x=Math.max(15,Math.min(625,me.x+dx*3));me.y=Math.max(40,Math.min(455,me.y+dy*3));
  if(dx||dy){const n=S.hives.find(h=>Math.hypot(h.x-me.x,h.y+30-me.y)<42)||null;if(n!==sel&&(n||!goal)){sel=n;msg='';if(n)seen.add(n.n);tools();panel()}}
  pal.x+=(me.x-40-pal.x)*.05;pal.y+=(me.y-pal.y)*.05;
- box(0,0,640,480,'#8fbd62');for(let i=0;i<150;i++)box(i*97%640,i*157%480,2,6,'#79a84e');
+ if(drive){car();return requestAnimationFrame(loop)}
+ const z=zoom&&mode==='gå'?1.6:1,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ cam.z+=(z-cam.z)*.08;cam.x+=(clamp(me.x,320/cam.z,640-320/cam.z)-cam.x)*.1;cam.y+=(clamp(me.y,240/cam.z,480-240/cam.z)-cam.y)*.1;
+ g.setTransform(cam.z,0,0,cam.z,320-cam.x*cam.z,240-cam.y*cam.z);
+ const [c1,c2]=SKY[S.season];box(0,0,640,480,c1);for(let i=0;i<150;i++)box(i*97%640,i*157%480,2,6,c2);
+ if(S.season<2)for(let i=0;i<60;i++)oval(i*173%640,i*89%480,2.5,2.5,['#fff','#ffd84a','#e8759a'][i%3]);
+ g.strokeStyle='#c9b285';g.lineWidth=26;g.lineCap='round';g.beginPath();g.moveTo(330,500);g.quadraticCurveTo(250,340,330,200);g.stroke();
  g.textAlign='center';g.font='bold 14px system-ui';
  [...S.deco.map(d=>[d.y,()=>deco(d)]),...S.hives.map(h=>[h.y,()=>hive(h)]),[me.y,keeper],[pal.y,()=>img(imP,pal.x,pal.y+22+Math.sin(Date.now()/250)*4,55)],
   [260,()=>{img(imL,70,300,120);g.fillStyle='#173025';g.fillText('Lars',70,318)}]].sort((a,b)=>a[0]-b[0]).forEach(a=>a[1]());
+ if(S.season>1){const t=Date.now()/30;for(let i=0;i<60;i++)oval((i*131+Math.sin(t/30+i)*14+640)%640,(i*71+t*(.6+i%3*.3))%480,S.season>2?2:4,2,S.season>2?'#fff':['#c8622a','#d99a1e'][i%2])}
+ g.setTransform(1,0,0,1,0,0);
  requestAnimationFrame(loop)}
-const pos=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*640/r.width,y:(e.clientY-r.top)*480/r.height}};
-c.onpointerdown=e=>{const p=pos(e),h=S.hives.find(h=>Math.hypot(h.x-p.x,h.y-p.y)<34);
+const pos=e=>{const r=c.getBoundingClientRect();return{x:((e.clientX-r.left)*640/r.width-320)/cam.z+cam.x,y:((e.clientY-r.top)*480/r.height-240)/cam.z+cam.y}};
+c.onpointerdown=e=>{if(drive)return;const p=pos(e),h=S.hives.find(h=>Math.hypot(h.x-p.x,h.y-p.y)<34);
  if(mode==='flytt kube'){if(h){drag=h;c.setPointerCapture(e.pointerId)}return}
  if(mode==='fjern pynt'){const i=S.deco.findIndex(d=>Math.hypot(d.x-p.x,d.y-p.y)<30);if(i>=0)S.deco.splice(i,1);return save()}
  if(mode!=='gå'){S.deco.push({...p,k:mode});return save()}
